@@ -1,0 +1,20 @@
+FROM python:3.10-slim
+
+WORKDIR /app
+
+# Install dependencies
+RUN pip install --no-cache-dir fastf1 sqlalchemy psycopg2-binary alembic loguru \
+    python-dotenv pandas numpy
+
+# Copy code
+COPY data_pipeline/ ./data_pipeline/
+COPY configs/ ./configs/
+COPY scripts/ ./scripts/
+
+ENV DB_HOST=boxbox-postgres
+ENV DB_PORT=5432
+ENV DB_NAME=boxbox
+ENV DB_USER=boxbox
+ENV DB_PASSWORD=boxbox_dev
+
+CMD ["python", "data_pipeline/ingest.py", "--year", "2023"]

@@ -1,0 +1,104 @@
+{
+  "dashboard": {
+    "title": "BoxBox - F1 Pit Stop Strategy",
+    "tags": ["boxbox", "f1", "ml"],
+    "timezone": "browser",
+    "panels": [
+      {
+        "title": "Inference Latency (p95)",
+        "type": "gauge",
+        "gridPos": {"h": 8, "w": 6, "x": 0, "y": 0},
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.95, rate(boxbox_inference_latency_ms_bucket[5m]))",
+            "legendFormat": "p95 latency"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "ms",
+            "thresholds": {
+              "steps": [
+                {"color": "green", "value": null},
+                {"color": "yellow", "value": 100},
+                {"color": "red", "value": 200}
+              ]
+            },
+            "max": 300
+          }
+        }
+      },
+      {
+        "title": "Total Inference Requests",
+        "type": "stat",
+        "gridPos": {"h": 8, "w": 6, "x": 6, "y": 0},
+        "targets": [
+          {
+            "expr": "boxbox_inference_total",
+            "legendFormat": "total requests"
+          }
+        ]
+      },
+      {
+        "title": "Strategy Recommendation Distribution",
+        "type": "piechart",
+        "gridPos": {"h": 8, "w": 6, "x": 12, "y": 0},
+        "targets": [
+          {
+            "expr": "boxbox_action_total",
+            "legendFormat": "{{action}}"
+          }
+        ]
+      },
+      {
+        "title": "Model Confidence",
+        "type": "gauge",
+        "gridPos": {"h": 8, "w": 6, "x": 18, "y": 0},
+        "targets": [
+          {
+            "expr": "boxbox_model_confidence",
+            "legendFormat": "confidence"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "percentunit",
+            "thresholds": {
+              "steps": [
+                {"color": "red", "value": null},
+                {"color": "yellow", "value": 0.5},
+                {"color": "green", "value": 0.8}
+              ]
+            },
+            "max": 1
+          }
+        }
+      },
+      {
+        "title": "Inference Latency Over Time",
+        "type": "timeseries",
+        "gridPos": {"h": 10, "w": 24, "x": 0, "y": 8},
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.5, rate(boxbox_inference_latency_ms_bucket[1m]))",
+            "legendFormat": "p50"
+          },
+          {
+            "expr": "histogram_quantile(0.95, rate(boxbox_inference_latency_ms_bucket[1m]))",
+            "legendFormat": "p95"
+          },
+          {
+            "expr": "histogram_quantile(0.99, rate(boxbox_inference_latency_ms_bucket[1m]))",
+            "legendFormat": "p99"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "ms"
+          }
+        }
+      }
+    ],
+    "schemaVersion": 38
+  }
+}

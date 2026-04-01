@@ -1,0 +1,21 @@
+FROM python:3.10-slim
+
+WORKDIR /app
+
+# Install dependencies
+RUN pip install --no-cache-dir torch==2.0.1+cpu -f https://download.pytorch.org/whl/torch_stable.html && \
+    pip install --no-cache-dir stable-baselines3==2.1.0 grpcio protobuf prometheus-client "numpy<2"
+
+# Copy code
+COPY inference/ ./inference/
+COPY configs/ ./configs/
+COPY models/ ./models/
+
+# Expose ports
+EXPOSE 50051 9092
+
+ENV GRPC_PORT=50051
+ENV METRICS_PORT=9092
+ENV MODEL_PATH=models/best/best_model
+
+CMD ["python", "inference/server.py"]

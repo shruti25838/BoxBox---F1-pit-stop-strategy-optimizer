@@ -1,0 +1,25 @@
+FROM python:3.10-slim
+
+WORKDIR /app
+
+# Install dependencies
+RUN pip install --no-cache-dir torch==2.0.1+cpu -f https://download.pytorch.org/whl/torch_stable.html && \
+    pip install --no-cache-dir stable-baselines3==2.1.0 grpcio flask flask-socketio \
+    python-jose passlib sqlalchemy psycopg2-binary numpy python-dotenv
+
+# Copy code
+COPY backend/ ./backend/
+COPY inference/ ./inference/
+COPY configs/ ./configs/
+COPY rl_environment/ ./rl_environment/
+COPY data_pipeline/models.py ./data_pipeline/models.py
+COPY models/ ./models/
+
+EXPOSE 8000
+
+ENV API_HOST=0.0.0.0
+ENV API_PORT=8000
+ENV GRPC_HOST=boxbox-inference
+ENV GRPC_PORT=50051
+
+CMD ["python", "backend/app.py"]

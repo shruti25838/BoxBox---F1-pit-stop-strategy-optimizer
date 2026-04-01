@@ -1,0 +1,61 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: boxbox-inference
+  namespace: boxbox
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: boxbox-inference
+  template:
+    metadata:
+      labels:
+        app: boxbox-inference
+    spec:
+      containers:
+        - name: inference
+          image: boxbox/inference:latest
+          ports:
+            - containerPort: 50051
+            - containerPort: 9092
+          env:
+            - name: GRPC_PORT
+              value: "50051"
+            - name: METRICS_PORT
+              value: "9092"
+            - name: MODEL_PATH
+              value: "models/best/best_model"
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
+          readinessProbe:
+            tcpSocket:
+              port: 50051
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: 50051
+            initialDelaySeconds: 15
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: boxbox-inference
+  namespace: boxbox
+spec:
+  selector:
+    app: boxbox-inference
+  ports:
+    - name: grpc
+      port: 50051
+      targetPort: 50051
+    - name: metrics
+      port: 9092
+      targetPort: 9092

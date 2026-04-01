@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package boxbox;
+
+service StrategyService {
+    // Get pit strategy recommendation for current race state
+    rpc GetRecommendation (RaceState) returns (StrategyRecommendation);
+}
+
+message RaceState {
+    float lap_progress = 1;
+    float tire_compound = 2;
+    float tire_life = 3;
+    float degradation_rate = 4;
+    float position = 5;
+    float gap_ahead = 6;
+    float gap_behind = 7;
+    float is_safety_car = 8;
+    float track_temp = 9;
+}
+
+message StrategyRecommendation {
+    string recommended_action = 1;
+    float confidence = 2;
+    float stay_out_prob = 3;
+    float pit_soft_prob = 4;
+    float pit_medium_prob = 5;
+    float pit_hard_prob = 6;
+    float inference_latency_ms = 7;
+}
