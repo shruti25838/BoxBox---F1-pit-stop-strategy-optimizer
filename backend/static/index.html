@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BoxBox — F1 Pit Stop Strategy Optimizer</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --red: #e10600;
+            --red-glow: rgba(225,6,0,0.35);
+            --green: #00e676;
+            --green-glow: rgba(0,230,118,0.35);
+            --yellow: #ffd600;
+            --cyan: #00bcd4;
+            --white: #f2f2f2;
+            --g100: #ccc;
+            --g200: #999;
+            --g300: #666;
+            --g400: #444;
+            --g500: #2a2a2a;
+            --g600: #1a1a1a;
+            --g700: #141414;
+            --bg: #090909;
+            --card: rgba(18,18,18,0.85);
+            --card-border: rgba(255,255,255,0.06);
+            --radius: 16px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: var(--bg);
+            color: var(--white);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background:
+                radial-gradient(ellipse at 15% 5%, rgba(225,6,0,0.07) 0%, transparent 40%),
+                radial-gradient(ellipse at 85% 95%, rgba(0,188,212,0.04) 0%, transparent 40%);
+            pointer-events: none;
+        }
+
+        /* ─── Topbar ─── */
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 20px 30px;
+            position: relative;
+            z-index: 1;
+        }
+
+        .logo { display: flex; align-items: baseline; gap: 4px; }
+        .logo h1 { font-size: 1.8em; font-weight: 900; letter-spacing: -1px; }
+        .logo h1 span { color: var(--red); }
+        .logo-sub { font-size: 0.7em; color: var(--g300); font-weight: 300; margin-left: 12px; }
+
+        .live-badge {
+            display: flex; align-items: center; gap: 8px;
+            background: rgba(0,230,118,0.08);
+            border: 1px solid rgba(0,230,118,0.2);
+            padding: 6px 14px; border-radius: 20px;
+        }
+        .live-dot {
+            width: 7px; height: 7px; background: var(--green);
+            border-radius: 50%; animation: pulse 2s infinite;
+        }
+        .live-badge span {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.65em; color: var(--green);
+            text-transform: uppercase; letter-spacing: 2px;
+        }
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+        /* ─── Scenarios bar ─── */
+        .scenarios {
+            display: flex;
+            gap: 8px;
+            padding: 0 30px 16px;
+            position: relative;
+            z-index: 1;
+            flex-wrap: wrap;
+        }
+
+        .scenario-btn {
+            padding: 8px 16px;
+            background: var(--g600);
+            border: 1px solid var(--g400);
+            border-radius: 8px;
+            color: var(--g100);
+            font-family: 'Outfit', sans-serif;
+            font-size: 0.78em;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .scenario-btn:hover {
+            border-color: var(--red);
+            color: var(--white);
+            background: rgba(225,6,0,0.08);
+        }
+
+        .scenario-btn.active {
+            border-color: var(--red);
+            background: rgba(225,6,0,0.15);
+            color: var(--white);
+        }
+
+        .scenario-flag { font-size: 1.1em; }
+
+        /* ─── Bento Grid ─── */
+        .bento {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-auto-rows: minmax(90px, auto);
+            gap: 12px;
+            padding: 0 30px 20px;
+            position: relative;
+            z-index: 1;
+        }
+
+        @media (max-width: 1000px) { .bento { grid-template-columns: repeat(2, 1fr); } }
+        @media (max-width: 600px) { .bento { grid-template-columns: 1fr; } }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--card-border);
+            border-radius: var(--radius);
+            padding: 22px;
+            backdrop-filter: blur(10px);
+            position: relative;
+            overflow: hidden;
+            transition: border-color 0.3s;
+        }
+
+        .card:hover { border-color: rgba(255,255,255,0.1); }
+
+        .card-label {
+            font-size: 0.58em;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            color: var(--g300);
+            margin-bottom: 10px;
+        }
+
+        /* ─── Stat cards ─── */
+        .stat-card .stat-number {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 2em; font-weight: 700; line-height: 1;
+        }
+        .stat-card .stat-desc { font-size: 0.7em; color: var(--g200); margin-top: 4px; }
+        .stat-red .stat-number { color: var(--red); }
+        .stat-green .stat-number { color: var(--green); }
+        .stat-cyan .stat-number { color: var(--cyan); }
+        .stat-white .stat-number { color: var(--white); }
+
+        /* ─── Recommendation card ─── */
+        .rec-card {
+            grid-column: span 2;
+            grid-row: span 2;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            transition: box-shadow 0.5s;
+        }
+
+        .rec-card.flash-green { box-shadow: inset 0 0 60px rgba(0,230,118,0.1); }
+        .rec-card.flash-red { box-shadow: inset 0 0 60px rgba(225,6,0,0.1); }
+
+        .rec-card::after {
+            content: '';
+            position: absolute;
+            bottom: 0; left: 50%;
+            transform: translateX(-50%);
+            width: 50%; height: 2px;
+            transition: background 0.3s;
+        }
+
+        .rec-card.flash-green::after { background: linear-gradient(90deg, transparent, var(--green), transparent); }
+        .rec-card.flash-red::after { background: linear-gradient(90deg, transparent, var(--red), transparent); }
+
+        .rec-action {
+            font-size: 3.8em; font-weight: 900;
+            letter-spacing: -3px; line-height: 1;
+            transition: all 0.3s;
+        }
+        .rec-action.stay { color: var(--green); }
+        .rec-action.pit { color: var(--red); }
+
+        .rec-sub { margin-top: 16px; display: flex; gap: 40px; }
+        .rec-metric { text-align: center; }
+        .rec-metric-val {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.6em; font-weight: 700;
+        }
+        .rec-metric-val.conf-val { color: var(--white); }
+        .rec-metric-val.lat-val { color: var(--red); }
+        .rec-metric-lbl {
+            font-size: 0.6em; text-transform: uppercase;
+            letter-spacing: 2px; color: var(--g300); margin-top: 2px;
+        }
+
+        /* ─── Controls card ─── */
+        .controls-card { grid-column: span 2; grid-row: span 3; }
+        .controls-inner { display: flex; flex-direction: column; gap: 12px; }
+
+        .ctrl { display: flex; flex-direction: column; gap: 4px; }
+        .ctrl-top { display: flex; justify-content: space-between; }
+        .ctrl-name { font-size: 0.78em; color: var(--g100); }
+        .ctrl-val {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.78em; font-weight: 700; color: var(--red);
+        }
+
+        /* Custom range slider */
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%; height: 6px;
+            background: var(--g500);
+            border-radius: 3px;
+            outline: none;
+            position: relative;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px; height: 18px;
+            border-radius: 4px;
+            background: var(--red);
+            cursor: pointer;
+            box-shadow: 0 0 10px var(--red-glow);
+            border: 2px solid rgba(255,255,255,0.2);
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+            box-shadow: 0 0 16px var(--red-glow);
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            width: 18px; height: 18px;
+            border-radius: 4px;
+            background: var(--red);
+            cursor: pointer;
+            border: 2px solid rgba(255,255,255,0.2);
+        }
+
+        /* Filled track effect */
+        .range-wrap {
+            position: relative;
+            width: 100%;
+        }
+
+        .range-fill {
+            position: absolute;
+            top: 50%; left: 0;
+            transform: translateY(-50%);
+            height: 6px;
+            background: linear-gradient(90deg, var(--red-dim), var(--red));
+            border-radius: 3px;
+            pointer-events: none;
+            transition: width 0.1s;
+        }
+
+        select {
+            padding: 9px 14px;
+            background: var(--g600);
+            color: var(--white);
+            border: 1px solid var(--g400);
+            border-radius: 8px;
+            font-family: 'Outfit', sans-serif;
+            font-size: 0.85em;
+            cursor: pointer;
+        }
+        select:focus { border-color: var(--red); outline: none; }
+
+        .sc-btn {
+            display: flex; align-items: center; gap: 10px;
+            padding: 10px 14px;
+            background: var(--g600);
+            border: 1px solid var(--g400);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .sc-btn:hover { border-color: var(--yellow); }
+        .sc-btn.active-sc {
+            border-color: var(--yellow);
+            background: rgba(255,214,0,0.08);
+            box-shadow: 0 0 15px rgba(255,214,0,0.1);
+        }
+        .sc-btn input { accent-color: var(--yellow); width: 15px; height: 15px; cursor: pointer; }
+        .sc-btn label { font-size: 0.85em; color: var(--yellow); font-weight: 600; cursor: pointer; }
+
+        /* ─── Degradation gauge ─── */
+        .deg-card {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .gauge-wrap {
+            position: relative;
+            width: 120px; height: 70px;
+            overflow: hidden;
+        }
+
+        .gauge-bg, .gauge-fill {
+            position: absolute;
+            width: 120px; height: 120px;
+            border-radius: 50%;
+            border: 12px solid transparent;
+        }
+
+        .gauge-bg {
+            border-top-color: var(--g500);
+            border-left-color: var(--g500);
+            border-right-color: var(--g500);
+            top: 0;
+        }
+
+        .gauge-fill {
+            border-top-color: var(--green);
+            border-left-color: var(--green);
+            border-right-color: var(--green);
+            top: 0;
+            clip-path: polygon(0 0, 100% 0, 100% 50%, 0 50%);
+            transform: rotate(0deg);
+            transition: transform 0.5s ease, border-color 0.5s;
+        }
+
+        .gauge-value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.4em;
+            font-weight: 700;
+            margin-top: 4px;
+            transition: color 0.3s;
+        }
+
+        .gauge-label {
+            font-size: 0.65em;
+            color: var(--g300);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        /* ─── Tire card ─── */
+        .tire-card {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+        }
+
+        .tire-ring {
+            width: 80px; height: 80px;
+            border-radius: 50%;
+            border: 6px solid var(--g400);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2em;
+            transition: border-color 0.3s, box-shadow 0.3s;
+            margin-bottom: 8px;
+        }
+
+        .tire-ring.soft { border-color: #e10600; box-shadow: 0 0 15px rgba(225,6,0,0.2); }
+        .tire-ring.medium { border-color: #ffd600; box-shadow: 0 0 15px rgba(255,214,0,0.2); }
+        .tire-ring.hard { border-color: #fff; box-shadow: 0 0 15px rgba(255,255,255,0.1); }
+
+        .tire-name { font-size: 1em; font-weight: 700; transition: color 0.3s; }
+        .tire-life-txt {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75em; color: var(--g200); margin-top: 2px;
+        }
+
+        /* ─── Probabilities ─── */
+        .prob-card { grid-column: span 2; }
+        .prob-rows { display: flex; flex-direction: column; gap: 10px; }
+
+        .prob-row { display: flex; align-items: center; gap: 10px; }
+
+        .prob-name {
+            width: 70px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.65em; color: var(--g200);
+            text-align: right; flex-shrink: 0;
+        }
+
+        .prob-track {
+            flex: 1; height: 30px;
+            background: var(--g600);
+            border-radius: 6px;
+            overflow: hidden;
+        }
+
+        .prob-fill {
+            height: 100%; border-radius: 6px;
+            transition: width 0.5s cubic-bezier(0.23,1,0.32,1);
+            display: flex; align-items: center;
+            justify-content: flex-end;
+            padding-right: 10px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7em; font-weight: 700;
+        }
+
+        .fill-stay   { background: linear-gradient(90deg, #00a152, #00e676); color: #000; }
+        .fill-soft   { background: linear-gradient(90deg, #b71c1c, #e10600); color: #fff; }
+        .fill-medium { background: linear-gradient(90deg, #f57f17, #ffd600); color: #000; }
+        .fill-hard   { background: linear-gradient(90deg, #aaa, #fff); color: #000; }
+
+        .prob-pct {
+            width: 45px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75em; color: var(--g200); flex-shrink: 0;
+        }
+
+        /* ─── Position card ─── */
+        .pos-card {
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+        }
+        .pos-number {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 3.5em; font-weight: 900;
+            color: var(--cyan); line-height: 1;
+            transition: color 0.3s;
+        }
+        .pos-label {
+            font-size: 0.65em; color: var(--g300);
+            text-transform: uppercase; letter-spacing: 2px; margin-top: 4px;
+        }
+
+        /* ─── Footer ─── */
+        .footer {
+            text-align: center; padding: 18px 30px;
+            font-size: 0.7em; color: var(--g400);
+            position: relative; z-index: 1;
+        }
+        .footer strong { color: var(--g200); }
+
+        /* ─── Animations ─── */
+        .card { animation: cardIn 0.5s ease both; }
+        .card:nth-child(1){animation-delay:0s}
+        .card:nth-child(2){animation-delay:0.04s}
+        .card:nth-child(3){animation-delay:0.08s}
+        .card:nth-child(4){animation-delay:0.12s}
+        .card:nth-child(5){animation-delay:0.16s}
+        .card:nth-child(6){animation-delay:0.2s}
+        .card:nth-child(7){animation-delay:0.24s}
+        .card:nth-child(8){animation-delay:0.28s}
+        .card:nth-child(9){animation-delay:0.32s}
+        .card:nth-child(10){animation-delay:0.36s}
+
+        @keyframes cardIn {
+            from { opacity: 0; transform: translateY(12px) scale(0.98); }
+            to   { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .loading .rec-action { animation: blink 0.8s infinite; }
+        @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+
+        @keyframes flashIn {
+            0% { transform: scale(1); }
+            30% { transform: scale(1.02); }
+            100% { transform: scale(1); }
+        }
+
+        .rec-card.just-changed { animation: flashIn 0.4s ease; }
+    </style>
+</head>
+<body>
+
+<div class="topbar">
+    <div class="logo">
+        <h1><span>Box</span>Box</h1>
+        <span class="logo-sub">Pit Stop Strategy Optimizer</span>
+    </div>
+    <div class="live-badge">
+        <div class="live-dot"></div>
+        <span>Model Live</span>
+    </div>
+</div>
+
+<!-- Preset scenario buttons -->
+<div class="scenarios">
+    <button class="scenario-btn" onclick="loadScenario('monaco')">
+        <span class="scenario-flag">🇲🇨</span> Monaco Lap 50
+    </button>
+    <button class="scenario-btn" onclick="loadScenario('silverstone_sc')">
+        <span class="scenario-flag">🇬🇧</span> Silverstone Safety Car
+    </button>
+    <button class="scenario-btn" onclick="loadScenario('monza_start')">
+        <span class="scenario-flag">🇮🇹</span> Monza Race Start
+    </button>
+    <button class="scenario-btn" onclick="loadScenario('bahrain_deg')">
+        <span class="scenario-flag">🇧🇭</span> Bahrain High Degradation
+    </button>
+    <button class="scenario-btn" onclick="loadScenario('spa_rain')">
+        <span class="scenario-flag">🇧🇪</span> Spa Wet Conditions
+    </button>
+    <button class="scenario-btn" onclick="loadScenario('abu_final')">
+        <span class="scenario-flag">🇦🇪</span> Abu Dhabi Final Laps
+    </button>
+</div>
+
+<div class="bento">
+
+    <!-- Stats row -->
+    <div class="card stat-card stat-red">
+        <div class="card-label">Training Data</div>
+        <div class="stat-number">45,623</div>
+        <div class="stat-desc">laps across 42 Grand Prix</div>
+    </div>
+    <div class="card stat-card stat-green">
+        <div class="card-label">vs Baseline</div>
+        <div class="stat-number">+5.7</div>
+        <div class="stat-desc">positions gained</div>
+    </div>
+    <div class="card stat-card stat-cyan">
+        <div class="card-label">Mean Finish</div>
+        <div class="stat-number">P7.8</div>
+        <div class="stat-desc">vs baseline P13.5</div>
+    </div>
+    <div class="card stat-card stat-white">
+        <div class="card-label">p95 Latency</div>
+        <div class="stat-number">&lt;5ms</div>
+        <div class="stat-desc">gRPC inference</div>
+    </div>
+
+    <!-- Recommendation (large) -->
+    <div class="card rec-card" id="rec-card">
+        <div class="card-label">Strategy Recommendation</div>
+        <div class="rec-action stay" id="action">STAY OUT</div>
+        <div class="rec-sub">
+            <div class="rec-metric">
+                <div class="rec-metric-val conf-val" id="conf">—</div>
+                <div class="rec-metric-lbl">Confidence</div>
+            </div>
+            <div class="rec-metric">
+                <div class="rec-metric-val lat-val" id="lat">—</div>
+                <div class="rec-metric-lbl">Latency</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="card controls-card">
+        <div class="card-label">Race State</div>
+        <div class="controls-inner">
+            <div class="ctrl">
+                <div class="ctrl-top"><span class="ctrl-name">Lap Progress</span><span class="ctrl-val" id="lap-val">50%</span></div>
+                <div class="range-wrap">
+                    <div class="range-fill" id="lap-fill" style="width:50%"></div>
+                    <input type="range" id="lap" min="0" max="100" value="50">
+                </div>
+            </div>
+            <div class="ctrl">
+                <div class="ctrl-top"><span class="ctrl-name">Compound</span></div>
+                <select id="compound">
+                    <option value="0">🔴 Soft</option>
+                    <option value="0.25">🟡 Medium</option>
+                    <option value="0.5" selected>⚪ Hard</option>
+                </select>
+            </div>
+            <div class="ctrl">
+                <div class="ctrl-top"><span class="ctrl-name">Tire Life</span><span class="ctrl-val" id="life-val">50%</span></div>
+                <div class="range-wrap">
+                    <div class="range-fill" id="life-fill" style="width:50%"></div>
+                    <input type="range" id="life" min="0" max="100" value="50">
+                </div>
+            </div>
+            <div class="ctrl">
+                <div class="ctrl-top"><span class="ctrl-name">Degradation</span><span class="ctrl-val" id="deg-val">30%</span></div>
+                <div class="range-wrap">
+                    <div class="range-fill" id="deg-fill" style="width:30%"></div>
+                    <input type="range" id="deg" min="0" max="100" value="30">
+                </div>
+            </div>
+            <div class="ctrl">
+                <div class="ctrl-top"><span class="ctrl-name">Position</span><span class="ctrl-val" id="pos-val">P10</span></div>
+                <div class="range-wrap">
+                    <div class="range-fill" id="pos-fill" style="width:50%"></div>
+                    <input type="range" id="pos" min="1" max="20" value="10">
+                </div>
+            </div>
+            <div class="ctrl">
+                <div class="ctrl-top"><span class="ctrl-name">Gap Ahead</span><span class="ctrl-val" id="gap-a-val">3.0s</span></div>
+                <div class="range-wrap">
+                    <div class="range-fill" id="gap-a-fill" style="width:10%"></div>
+                    <input type="range" id="gap-a" min="0" max="300" value="30">
+                </div>
+            </div>
+            <div class="ctrl">
+                <div class="ctrl-top"><span class="ctrl-name">Gap Behind</span><span class="ctrl-val" id="gap-b-val">2.0s</span></div>
+                <div class="range-wrap">
+                    <div class="range-fill" id="gap-b-fill" style="width:6.7%"></div>
+                    <input type="range" id="gap-b" min="0" max="300" value="20">
+                </div>
+            </div>
+            <div class="ctrl">
+                <div class="ctrl-top"><span class="ctrl-name">Track Temp</span><span class="ctrl-val" id="temp-val">35°C</span></div>
+                <div class="range-wrap">
+                    <div class="range-fill" id="temp-fill" style="width:50%"></div>
+                    <input type="range" id="temp" min="15" max="55" value="35">
+                </div>
+            </div>
+            <div class="sc-btn" id="sc-btn" onclick="toggleSC()">
+                <input type="checkbox" id="sc">
+                <label for="sc">⚠ Safety Car</label>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tire visual -->
+    <div class="card tire-card">
+        <div class="card-label">Current Tire</div>
+        <div class="tire-ring hard" id="tire-ring">⚪</div>
+        <div class="tire-name" id="tire-name" style="color:#fff">HARD</div>
+        <div class="tire-life-txt" id="tire-life-txt">Life: 50%</div>
+    </div>
+
+    <!-- Degradation gauge -->
+    <div class="card deg-card">
+        <div class="card-label">Tire Degradation</div>
+        <svg width="130" height="75" viewBox="0 0 130 75" id="deg-gauge">
+            <path d="M15,70 A50,50 0 0,1 115,70" fill="none" stroke="#2a2a2a" stroke-width="10" stroke-linecap="round"/>
+            <path d="M15,70 A50,50 0 0,1 115,70" fill="none" stroke="#00e676" stroke-width="10" stroke-linecap="round"
+                  id="deg-arc" stroke-dasharray="157" stroke-dashoffset="110"
+                  style="transition: stroke-dashoffset 0.5s, stroke 0.5s"/>
+        </svg>
+        <div class="gauge-value" id="deg-gauge-val" style="color:var(--green)">30%</div>
+        <div class="gauge-label">Risk Level</div>
+    </div>
+
+    <!-- Position -->
+    <div class="card pos-card">
+        <div class="card-label">Track Position</div>
+        <div class="pos-number" id="pos-display">P10</div>
+        <div class="pos-label">on track</div>
+    </div>
+
+    <!-- Probabilities -->
+    <div class="card prob-card">
+        <div class="card-label">Action Probability Distribution</div>
+        <div class="prob-rows">
+            <div class="prob-row">
+                <div class="prob-name">STAY OUT</div>
+                <div class="prob-track"><div class="prob-fill fill-stay" id="bar-stay" style="width:0%"></div></div>
+                <div class="prob-pct" id="pct-stay">0%</div>
+            </div>
+            <div class="prob-row">
+                <div class="prob-name">PIT SOFT</div>
+                <div class="prob-track"><div class="prob-fill fill-soft" id="bar-soft" style="width:0%"></div></div>
+                <div class="prob-pct" id="pct-soft">0%</div>
+            </div>
+            <div class="prob-row">
+                <div class="prob-name">PIT MED</div>
+                <div class="prob-track"><div class="prob-fill fill-medium" id="bar-medium" style="width:0%"></div></div>
+                <div class="prob-pct" id="pct-medium">0%</div>
+            </div>
+            <div class="prob-row">
+                <div class="prob-name">PIT HARD</div>
+                <div class="prob-track"><div class="prob-fill fill-hard" id="bar-hard" style="width:0%"></div></div>
+                <div class="prob-pct" id="pct-hard">0%</div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<div class="footer">
+    Built by <strong>Shruti Sridhar</strong> — PPO agent trained on 2 seasons of F1 telemetry, deployed on Azure
+</div>
+
+<script>
+    // ─── Scenarios ───
+    const scenarios = {
+        monaco: {
+            lap: 85, compound: '0.5', life: 75, deg: 20, pos: 4, gapA: 80, gapB: 12, temp: 28, sc: false,
+        },
+        silverstone_sc: {
+            lap: 55, compound: '0.25', life: 60, deg: 55, pos: 8, gapA: 5, gapB: 5, temp: 22, sc: true,
+        },
+        monza_start: {
+            lap: 3, compound: '0', life: 5, deg: 2, pos: 12, gapA: 15, gapB: 8, temp: 32, sc: false,
+        },
+        bahrain_deg: {
+            lap: 60, compound: '0', life: 80, deg: 88, pos: 6, gapA: 120, gapB: 25, temp: 48, sc: false,
+        },
+        spa_rain: {
+            lap: 40, compound: '0.25', life: 45, deg: 40, pos: 5, gapA: 50, gapB: 30, temp: 18, sc: true,
+        },
+        abu_final: {
+            lap: 95, compound: '0.5', life: 55, deg: 45, pos: 3, gapA: 200, gapB: 40, temp: 30, sc: false,
+        },
+    };
+
+    function loadScenario(name) {
+        const s = scenarios[name];
+        document.getElementById('lap').value = s.lap;
+        document.getElementById('compound').value = s.compound;
+        document.getElementById('life').value = s.life;
+        document.getElementById('deg').value = s.deg;
+        document.getElementById('pos').value = s.pos;
+        document.getElementById('gap-a').value = s.gapA;
+        document.getElementById('gap-b').value = s.gapB;
+        document.getElementById('temp').value = s.temp;
+        document.getElementById('sc').checked = s.sc;
+
+        // Highlight active btn
+        document.querySelectorAll('.scenario-btn').forEach(b => b.classList.remove('active'));
+        event.currentTarget.classList.add('active');
+
+        updateAllDisplays();
+        predict();
+    }
+
+    // ─── Sliders ───
+    const sliders = {
+        'lap':   { display: 'lap-val',   fill: 'lap-fill',   format: v => Math.round(v) + '%', pct: v => v },
+        'life':  { display: 'life-val',  fill: 'life-fill',  format: v => Math.round(v) + '%', pct: v => v },
+        'deg':   { display: 'deg-val',   fill: 'deg-fill',   format: v => Math.round(v) + '%', pct: v => v },
+        'pos':   { display: 'pos-val',   fill: 'pos-fill',   format: v => 'P' + Math.round(v), pct: v => ((v-1)/19)*100 },
+        'gap-a': { display: 'gap-a-val', fill: 'gap-a-fill', format: v => (v/10).toFixed(1)+'s', pct: v => (v/300)*100 },
+        'gap-b': { display: 'gap-b-val', fill: 'gap-b-fill', format: v => (v/10).toFixed(1)+'s', pct: v => (v/300)*100 },
+        'temp':  { display: 'temp-val',  fill: 'temp-fill',  format: v => Math.round(v)+'°C', pct: v => ((v-15)/40)*100 },
+    };
+
+    let debounceTimer;
+    let lastAction = '';
+
+    Object.keys(sliders).forEach(id => {
+        const el = document.getElementById(id);
+        el.addEventListener('input', () => {
+            updateAllDisplays();
+            debouncedPredict();
+        });
+    });
+
+    document.getElementById('compound').addEventListener('change', () => { updateAllDisplays(); debouncedPredict(); });
+
+    function toggleSC() {
+        const cb = document.getElementById('sc');
+        const btn = document.getElementById('sc-btn');
+        btn.classList.toggle('active-sc', cb.checked);
+        debouncedPredict();
+    }
+
+    document.getElementById('sc').addEventListener('change', () => {
+        document.getElementById('sc-btn').classList.toggle('active-sc', document.getElementById('sc').checked);
+        debouncedPredict();
+    });
+
+    function updateAllDisplays() {
+        Object.keys(sliders).forEach(id => {
+            const el = document.getElementById(id);
+            const s = sliders[id];
+            document.getElementById(s.display).textContent = s.format(el.value);
+            document.getElementById(s.fill).style.width = s.pct(parseFloat(el.value)) + '%';
+        });
+
+        // Tire card
+        const comp = document.getElementById('compound').value;
+        const ring = document.getElementById('tire-ring');
+        const tName = document.getElementById('tire-name');
+        ring.className = 'tire-ring';
+        if (comp === '0') { ring.textContent = '🔴'; ring.classList.add('soft'); tName.textContent = 'SOFT'; tName.style.color = '#e10600'; }
+        else if (comp === '0.25') { ring.textContent = '🟡'; ring.classList.add('medium'); tName.textContent = 'MEDIUM'; tName.style.color = '#ffd600'; }
+        else { ring.textContent = '⚪'; ring.classList.add('hard'); tName.textContent = 'HARD'; tName.style.color = '#fff'; }
+        document.getElementById('tire-life-txt').textContent = 'Life: ' + document.getElementById('life').value + '%';
+
+        // Position
+        document.getElementById('pos-display').textContent = 'P' + document.getElementById('pos').value;
+        const posVal = parseInt(document.getElementById('pos').value);
+        const posEl = document.getElementById('pos-display');
+        if (posVal <= 3) posEl.style.color = '#ffd600';
+        else if (posVal <= 10) posEl.style.color = 'var(--cyan)';
+        else posEl.style.color = 'var(--g200)';
+
+        // Degradation gauge
+        const degVal = parseInt(document.getElementById('deg').value);
+        const arc = document.getElementById('deg-arc');
+        const gaugeVal = document.getElementById('deg-gauge-val');
+        const offset = 157 - (degVal / 100) * 157;
+        arc.setAttribute('stroke-dashoffset', offset);
+
+        if (degVal < 40) { arc.setAttribute('stroke', '#00e676'); gaugeVal.style.color = '#00e676'; }
+        else if (degVal < 70) { arc.setAttribute('stroke', '#ffd600'); gaugeVal.style.color = '#ffd600'; }
+        else { arc.setAttribute('stroke', '#e10600'); gaugeVal.style.color = '#e10600'; }
+        gaugeVal.textContent = degVal + '%';
+    }
+
+    function debouncedPredict() {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(predict, 150);
+    }
+
+    async function predict() {
+        const card = document.getElementById('rec-card');
+        card.classList.add('loading');
+
+        const state = {
+            lap_progress:  document.getElementById('lap').value / 100,
+            tire_compound: parseFloat(document.getElementById('compound').value),
+            tire_life:     document.getElementById('life').value / 100,
+            degradation:   document.getElementById('deg').value / 100,
+            position:      (document.getElementById('pos').value - 1) / 19,
+            gap_ahead:     document.getElementById('gap-a').value / 300,
+            gap_behind:    document.getElementById('gap-b').value / 300,
+            safety_car:    document.getElementById('sc').checked ? 1.0 : 0.0,
+            track_temp:    (document.getElementById('temp').value - 15) / 40,
+        };
+
+        try {
+            const res = await fetch('/api/predict', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(state),
+            });
+            const data = await res.json();
+            card.classList.remove('loading');
+
+            const actionEl = document.getElementById('action');
+            const newAction = data.action;
+            actionEl.textContent = newAction.replace('_', ' ');
+            actionEl.className = 'rec-action ' + (newAction === 'STAY_OUT' ? 'stay' : 'pit');
+
+            // Flash effect on action change
+            if (lastAction && lastAction !== newAction) {
+                card.classList.remove('flash-green', 'flash-red', 'just-changed');
+                void card.offsetWidth; // force reflow
+                card.classList.add(newAction === 'STAY_OUT' ? 'flash-green' : 'flash-red');
+                card.classList.add('just-changed');
+                setTimeout(() => card.classList.remove('just-changed'), 400);
+            } else {
+                card.classList.add(newAction === 'STAY_OUT' ? 'flash-green' : 'flash-red');
+                card.classList.remove(newAction === 'STAY_OUT' ? 'flash-red' : 'flash-green');
+            }
+            lastAction = newAction;
+
+            document.getElementById('conf').textContent = data.confidence + '%';
+            document.getElementById('lat').textContent = data.latency_ms + 'ms';
+
+            updateBar('stay', data.probabilities.STAY_OUT);
+            updateBar('soft', data.probabilities.PIT_SOFT);
+            updateBar('medium', data.probabilities.PIT_MEDIUM);
+            updateBar('hard', data.probabilities.PIT_HARD);
+
+        } catch (e) {
+            card.classList.remove('loading');
+            document.getElementById('action').textContent = 'CONNECTING...';
+            document.getElementById('action').className = 'rec-action';
+            document.getElementById('conf').textContent = '—';
+            document.getElementById('lat').textContent = '—';
+        }
+    }
+
+    function updateBar(name, pct) {
+        document.getElementById('bar-' + name).style.width = Math.max(pct, 0.5) + '%';
+        document.getElementById('bar-' + name).textContent = pct > 8 ? pct + '%' : '';
+        document.getElementById('pct-' + name).textContent = pct + '%';
+    }
+
+    updateAllDisplays();
+    predict();
+</script>
+</body>
+</html>

@@ -20,7 +20,7 @@ from configs.settings import settings
 
 # ─── App Setup ───────────────────────────────────────────
 
-app = Flask(__name__)
+app = Flask(__name__, static_folder="static", static_url_path="")
 app.config["SECRET_KEY"] = settings.JWT_SECRET
 socketio = SocketIO(app, cors_allowed_origins="*")
 
@@ -92,6 +92,63 @@ def get_recommendation():
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
+@app.route("/api/predict", methods=["POST"])
+def predict():
+    """Get PPO prediction for any race state."""
+    from stable_baselines3 import PPO
+    import numpy as np
+    import time
+
+    data = request.get_json()
+    if not data:
+        return jsonify({"error": "No data provided"}), 400
+
+    try:
+        model = PPO.load("models/best/best_model")
+    except Exception:
+        model = PPO.load("models/boxbox_ppo_v1")
+
+    obs = np.array([
+        float(data.get("lap_progress", 0)),
+        float(data.get("tire_compound", 0)),
+        float(data.get("tire_life", 0)),
+        float(data.get("degradation", 0)),
+        float(data.get("position", 0)),
+        float(data.get("gap_ahead", 0)),
+        float(data.get("gap_behind", 0)),
+        float(data.get("safety_car", 0)),
+        float(data.get("track_temp", 0)),
+    ], dtype=np.float32)
+
+    obs = np.nan_to_num(obs, nan=0.0, posinf=1.0, neginf=0.0)
+    obs = np.clip(obs, 0.0, 1.0)
+
+    start = time.time()
+    action, _ = model.predict(obs, deterministic=True)
+    latency = (time.time() - start) * 1000
+
+    obs_tensor = model.policy.obs_to_tensor(obs.reshape(1, -1))[0]
+    dist = model.policy.get_distribution(obs_tensor)
+    probs = dist.distribution.probs.detach().numpy()[0]
+
+    actions = {0: "STAY_OUT", 1: "PIT_SOFT", 2: "PIT_MEDIUM", 3: "PIT_HARD"}
+
+    return jsonify({
+        "action": actions[int(action)],
+        "confidence": round(float(probs[int(action)]) * 100, 1),
+        "probabilities": {
+            "STAY_OUT": round(float(probs[0]) * 100, 1),
+            "PIT_SOFT": round(float(probs[1]) * 100, 1),
+            "PIT_MEDIUM": round(float(probs[2]) * 100, 1),
+            "PIT_HARD": round(float(probs[3]) * 100, 1),
+        },
+        "latency_ms": round(latency, 2),
+    })
+
+@app.route("/")
+def index():
+    """Serve the interactive demo page."""
+    return app.send_static_file("index.html")
 
 @app.route("/api/simulate", methods=["POST"])
 def simulate_race():
@@ -210,4 +267,4 @@ def handle_disconnect():
 
 if __name__ == "__main__":
     print("Starting BoxBox API server...")
-    socketio.run(app, host="0.0.0.0", port=8000, debug=True)
+    socketio.run(app, host="0.0.0.0", port=8000, debug=False, allow_unsafe_werkzeug=True)
