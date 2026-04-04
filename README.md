@@ -35,7 +35,17 @@ FastF1 / OpenF1 ──→ Airflow DAG ──→ PostgreSQL
                                          │
                                   Prometheus Monitoring
 ```
+## Live Demo
 
+**Interactive demo deployed on Azure Container Apps:**
+
+🔗 [https://boxbox-demo.whitesea-10ec1b74.eastus.azurecontainerapps.io](https://boxbox-demo.whitesea-10ec1b74.eastus.azurecontainerapps.io)
+<img width="1918" height="833" alt="Screenshot 2026-04-04 184734" src="https://github.com/user-attachments/assets/d6ed26ed-cc52-408e-bb83-2d921b4f7a1a" />
+
+
+Adjust race state parameters (lap progress, tire compound, degradation, position, gaps, safety car) and watch the PPO agent recommend pit strategy in real time. Try the preset F1 scenarios (Bahrain High Degradation, Silverstone Safety Car) to see the model react to different race situations.
+
+> Note: First load may take ~60 seconds (cold start from scale-to-zero).
 ## Tech Stack
 
 | Layer | Technology | Why |
